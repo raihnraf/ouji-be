@@ -1,0 +1,401 @@
+{
+    "info": {
+        "name": "OujiLogix Demo API",
+        "_postman_id": "2ef4c8c3-0f4c-4c8b-8b7d-8ad8220bcfe4",
+        "description": "Demo collection untuk flow product setup, inventory read, manual order, webhook, dan reporting.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:18000/api/v1"
+        },
+        {
+            "key": "token",
+            "value": ""
+        },
+        {
+            "key": "productId",
+            "value": "1"
+        },
+        {
+            "key": "orderId",
+            "value": "1"
+        },
+        {
+            "key": "channel",
+            "value": "shopee"
+        },
+        {
+            "key": "webhookSecret",
+            "value": ""
+        },
+        {
+            "key": "webhookTokopediaSecret",
+            "value": ""
+        },
+        {
+            "key": "webhookTiktokSecret",
+            "value": ""
+        }
+    ],
+    "item": [
+        {
+            "name": "Admin Login",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"email\": \"admin@oujilogix.test\",\n  \"password\": \"password\",\n  \"device_name\": \"postman-demo\"\n}"
+                },
+                "url": "{{baseUrl}}/admin/login"
+            }
+        },
+        {
+            "name": "List Products",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/products"
+            }
+        },
+        {
+            "name": "List Inventories",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/inventories"
+            }
+        },
+        {
+            "name": "Get Inventory Detail",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/inventories/{{productId}}"
+            }
+        },
+        {
+            "name": "Restock Inventory",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    },
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"quantity\": 10,\n  \"notes\": \"Initial demo restock\"\n}"
+                },
+                "url": "{{baseUrl}}/products/{{productId}}/inventory/restock"
+            }
+        },
+        {
+            "name": "List Inventory Movements",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/inventory-movements?product_id={{productId}}"
+            }
+        },
+        {
+            "name": "Create Manual Order",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    },
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"channel\": \"shopee\",\n  \"external_event_id\": \"manual-demo-001\",\n  \"external_order_id\": \"manual-order-001\",\n  \"customer_name\": \"Demo Buyer\",\n  \"ordered_at\": \"2026-06-25T15:00:00+00:00\",\n  \"total_amount\": 30000,\n  \"items\": [\n    {\n      \"sku\": \"OUJI-ORDER-001\",\n      \"qty\": 2,\n      \"unit_price\": 15000\n    }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/orders/manual"
+            }
+        },
+        {
+            "name": "List Orders",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/orders"
+            }
+        },
+        {
+            "name": "Get Order Detail",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/orders/{{orderId}}"
+            }
+        },
+        {
+            "name": "Get Order Traceability",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/orders/{{orderId}}/traceability"
+            }
+        },
+        {
+            "name": "Webhook Order",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"event_type\": \"order.created\",\n  \"external_event_id\": \"evt-demo-001\",\n  \"order\": {\n    \"external_order_id\": \"ord-demo-001\",\n    \"customer_name\": \"Webhook Buyer\",\n    \"ordered_at\": \"2026-06-25T15:00:00+00:00\",\n    \"total_amount\": 15000,\n    \"items\": [\n      {\n        \"sku\": \"OUJI-ORDER-001\",\n        \"qty\": 1,\n        \"unit_price\": 15000\n      }\n    ]\n  }\n}"
+                },
+                "url": "{{baseUrl}}/webhooks/{{channel}}/orders"
+            }
+        },
+        {
+            "name": "Webhook Order Signed",
+            "event": [
+                {
+                    "listen": "prerequest",
+                    "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                            "const secret = pm.collectionVariables.get('webhookSecret') || pm.environment.get('webhookSecret') || '';",
+                            "if (!secret) { throw new Error('Set webhookSecret before sending signed webhook request.'); }",
+                            "const payload = {",
+                            "  event_type: 'order.created',",
+                            "  external_event_id: 'evt-demo-signed-001',",
+                            "  order: {",
+                            "    external_order_id: 'ord-demo-signed-001',",
+                            "    customer_name: 'Signed Webhook Buyer',",
+                            "    ordered_at: '2026-06-25T15:00:00+00:00',",
+                            "    total_amount: 15000,",
+                            "    items: [",
+                            "      {",
+                            "        sku: 'OUJI-ORDER-001',",
+                            "        qty: 1,",
+                            "        unit_price: 15000",
+                            "      }",
+                            "    ]",
+                            "  },",
+                            "};",
+                            "const rawBody = JSON.stringify(payload);",
+                            "pm.request.body.update(rawBody);",
+                            "const signature = CryptoJS.HmacSHA256(rawBody, secret).toString(CryptoJS.enc.Hex);",
+                            "pm.request.headers.upsert({ key: 'X-Webhook-Signature', value: signature });"
+                        ]
+                    }
+                }
+            ],
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Webhook-Signature",
+                        "value": "{{computedAtRuntime}}"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{}",
+                    "options": {
+                        "raw": {
+                            "language": "json"
+                        }
+                    }
+                },
+                "url": "{{baseUrl}}/webhooks/{{channel}}/orders"
+            }
+        },
+        {
+            "name": "Webhook Tokopedia Order Signed",
+            "event": [
+                {
+                    "listen": "prerequest",
+                    "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                            "const secret = pm.collectionVariables.get('webhookTokopediaSecret') || pm.environment.get('webhookTokopediaSecret') || pm.collectionVariables.get('webhookSecret') || pm.environment.get('webhookSecret') || '';",
+                            "if (!secret) { throw new Error('Set webhookTokopediaSecret or webhookSecret before sending signed Tokopedia webhook request.'); }",
+                            "const payload = {",
+                            "  event_type: 'order.created',",
+                            "  external_event_id: 'evt-tokopedia-signed-001',",
+                            "  order: {",
+                            "    order_id: 'ord-tokopedia-signed-001',",
+                            "    buyer_name: 'Tokopedia Webhook Buyer',",
+                            "    order_time: '2026-06-25T15:00:00+00:00',",
+                            "    total_amount: 15000,",
+                            "    products: [",
+                            "      {",
+                            "        sku: 'OUJI-ORDER-001',",
+                            "        quantity: 1,",
+                            "        price: 15000",
+                            "      }",
+                            "    ]",
+                            "  }",
+                            "};",
+                            "const rawBody = JSON.stringify(payload);",
+                            "pm.request.body.update(rawBody);",
+                            "const signature = CryptoJS.HmacSHA256(rawBody, secret).toString(CryptoJS.enc.Hex);",
+                            "pm.request.headers.upsert({ key: 'X-Webhook-Signature', value: signature });"
+                        ]
+                    }
+                }
+            ],
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Webhook-Signature",
+                        "value": "{{computedAtRuntime}}"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{}",
+                    "options": {
+                        "raw": {
+                            "language": "json"
+                        }
+                    }
+                },
+                "url": "{{baseUrl}}/webhooks/tokopedia/orders"
+            }
+        },
+        {
+            "name": "Webhook Tiktok Order Signed",
+            "event": [
+                {
+                    "listen": "prerequest",
+                    "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                            "const secret = pm.collectionVariables.get('webhookTiktokSecret') || pm.environment.get('webhookTiktokSecret') || pm.collectionVariables.get('webhookSecret') || pm.environment.get('webhookSecret') || '';",
+                            "if (!secret) { throw new Error('Set webhookTiktokSecret or webhookSecret before sending signed Tiktok webhook request.'); }",
+                            "const payload = {",
+                            "  event_type: 'order.created',",
+                            "  external_event_id: 'evt-tiktok-signed-001',",
+                            "  order: {",
+                            "    order_id: 'ord-tiktok-signed-001',",
+                            "    recipient_name: 'TikTok Webhook Buyer',",
+                            "    create_time: '2026-06-25T15:00:00+00:00',",
+                            "    total_amount: 15000,",
+                            "    line_items: [",
+                            "      {",
+                            "        seller_sku: 'OUJI-ORDER-001',",
+                            "        quantity: 1,",
+                            "        sale_price: 15000",
+                            "      }",
+                            "    ]",
+                            "  }",
+                            "};",
+                            "const rawBody = JSON.stringify(payload);",
+                            "pm.request.body.update(rawBody);",
+                            "const signature = CryptoJS.HmacSHA256(rawBody, secret).toString(CryptoJS.enc.Hex);",
+                            "pm.request.headers.upsert({ key: 'X-Webhook-Signature', value: signature });"
+                        ]
+                    }
+                }
+            ],
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Webhook-Signature",
+                        "value": "{{computedAtRuntime}}"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{}",
+                    "options": {
+                        "raw": {
+                            "language": "json"
+                        }
+                    }
+                },
+                "url": "{{baseUrl}}/webhooks/tiktok/orders"
+            }
+        },
+        {
+            "name": "Inventory Summary Report",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/reports/inventory-summary"
+            }
+        }
+    ]
+}
