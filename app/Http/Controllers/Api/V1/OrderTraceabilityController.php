@@ -28,7 +28,7 @@ class OrderTraceabilityController extends Controller
                     'product_name' => $item->product?->name,
                     'sku' => $item->sku,
                     'qty' => (int) $item->qty,
-                    'batch_allocations' => BatchAllocationResource::collection($item->batchAllocations)->resolve(),
+                    'batch_allocations' => BatchAllocationResource::collection($item->batchAllocations),
                 ])->all(),
             ],
         ], 'Order traceability retrieved successfully.');

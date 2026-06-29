@@ -14,7 +14,9 @@ class ProcessIncomingOrderJob implements ShouldQueue
 
     public function __construct(
         public readonly int $webhookEventId,
-    ) {}
+    ) {
+        $this->onQueue('webhooks');
+    }
 
     public function handle(OrderProcessingService $orderProcessingService): void
     {

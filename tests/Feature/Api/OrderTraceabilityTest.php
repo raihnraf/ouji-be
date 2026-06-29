@@ -58,7 +58,8 @@ class OrderTraceabilityTest extends AdminApiTestCase
             ],
         ])->assertOk();
 
-        $orderId = $product->orderItems()->firstOrFail()->order_id;
+        $orderItem = $product->orderItems()->firstOrFail();
+        $orderId = $orderItem->order_id;
 
         $this->getJson("/api/v1/orders/{$orderId}/traceability")
             ->assertOk()
@@ -84,6 +85,26 @@ class OrderTraceabilityTest extends AdminApiTestCase
             'batch_number' => 'BATCH-LATER',
             'available_qty' => 4,
             'status' => BatchStatus::Active->value,
+        ]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'product_id' => $product->id,
+            'batch_id' => $product->batches()->where('batch_number', 'BATCH-SOONEST')->value('id'),
+            'reference_type' => 'order_item',
+            'reference_id' => $orderItem->id,
+            'movement_type' => 'order_deduction',
+            'qty' => -3,
+            'before_stock' => 3,
+            'after_stock' => 0,
+        ]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'product_id' => $product->id,
+            'batch_id' => $product->batches()->where('batch_number', 'BATCH-LATER')->value('id'),
+            'reference_type' => 'order_item',
+            'reference_id' => $orderItem->id,
+            'movement_type' => 'order_deduction',
+            'qty' => -1,
+            'before_stock' => 5,
+            'after_stock' => 4,
         ]);
         $this->assertDatabaseHas('inventories', [
             'product_id' => $product->id,

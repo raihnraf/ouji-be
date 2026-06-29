@@ -19,7 +19,7 @@ class BatchController extends Controller
         $batchService->markExpiredBatches($product->id);
 
         return ApiResponse::success([
-            'batches' => BatchResource::collection($product->batches()->orderBy('expiry_date')->orderBy('production_date')->get())->resolve(),
+            'batches' => BatchResource::collection($product->batches()->orderBy('expiry_date')->orderBy('production_date')->get()),
         ], 'Batches retrieved successfully.');
     }
 
@@ -28,14 +28,14 @@ class BatchController extends Controller
         $batch = $batchService->create($product, $request->validated());
 
         return ApiResponse::success([
-            'batch' => BatchResource::make($batch)->resolve(),
+            'batch' => BatchResource::make($batch),
         ], 'Batch created successfully.', 201);
     }
 
     public function show(Product $product, Batch $batch): JsonResponse
     {
         return ApiResponse::success([
-            'batch' => BatchResource::make($batch)->resolve(),
+            'batch' => BatchResource::make($batch),
         ], 'Batch retrieved successfully.');
     }
 
@@ -44,7 +44,7 @@ class BatchController extends Controller
         $batch = $batchService->update($product, $batch, $request->validated());
 
         return ApiResponse::success([
-            'batch' => BatchResource::make($batch)->resolve(),
+            'batch' => BatchResource::make($batch),
         ], 'Batch updated successfully.');
     }
 }

@@ -17,9 +17,11 @@ use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
+use App\Support\PaginationTrait;
 
 class InventoryController extends Controller
 {
+    use PaginationTrait;
     public function index(InventoryIndexRequest $request): JsonResponse
     {
         $inventories = Inventory::query()
@@ -39,7 +41,7 @@ class InventoryController extends Controller
             ->withQueryString();
 
         return ApiResponse::success([
-            'inventories' => $inventories->getCollection()->map(fn (Inventory $inventory): array => InventoryResource::make($inventory)->resolve())->all(),
+            'inventories' => InventoryResource::collection($inventories->getCollection()),
         ], 'Inventories retrieved successfully.', meta: [
             'pagination' => $this->paginationMeta($inventories),
         ]);
@@ -48,7 +50,7 @@ class InventoryController extends Controller
     public function show(Product $product): JsonResponse
     {
         return ApiResponse::success([
-            'inventory' => InventoryResource::make($product->inventory()->with('product')->firstOrFail())->resolve(),
+            'inventory' => InventoryResource::make($product->inventory()->with('product')->firstOrFail()),
         ], 'Inventory retrieved successfully.');
     }
 
@@ -59,12 +61,12 @@ class InventoryController extends Controller
             ->when($request->filled('product_id'), fn (Builder $query): Builder => $query->where('product_id', $request->integer('product_id')))
             ->when($request->filled('movement_type'), fn (Builder $query): Builder => $query->where('movement_type', $request->string('movement_type')->value()))
             ->when($request->filled('reference_type'), fn (Builder $query): Builder => $query->where('reference_type', $request->string('reference_type')->value()))
-            ->tap(fn (Builder $query) => $this->applyMovementSorting($query, $request->string('sort')->value() ?: '-created_at'))
+            ->tap(fn (Builder $query) => $this->applySorting($query, $request->string('sort')->value() ?: '-created_at'))
             ->paginate($request->integer('per_page', 15))
             ->withQueryString();
 
         return ApiResponse::success([
-            'inventory_movements' => $movements->getCollection()->map(fn (InventoryMovement $movement): array => InventoryMovementResource::make($movement)->resolve())->all(),
+            'inventory_movements' => InventoryMovementResource::collection($movements->getCollection()),
         ], 'Inventory movements retrieved successfully.', meta: [
             'pagination' => $this->paginationMeta($movements),
         ]);
@@ -79,8 +81,8 @@ class InventoryController extends Controller
         );
 
         return ApiResponse::success([
-            'inventory' => InventoryResource::make($result['inventory'])->resolve(),
-            'movement' => InventoryMovementResource::make($result['movement'])->resolve(),
+            'inventory' => InventoryResource::make($result['inventory']),
+            'movement' => InventoryMovementResource::make($result['movement']),
         ], 'Inventory restocked successfully.');
     }
 
@@ -93,34 +95,8 @@ class InventoryController extends Controller
         );
 
         return ApiResponse::success([
-            'inventory' => InventoryResource::make($result['inventory'])->resolve(),
-            'movement' => InventoryMovementResource::make($result['movement'])->resolve(),
+            'inventory' => InventoryResource::make($result['inventory']),
+            'movement' => InventoryMovementResource::make($result['movement']),
         ], 'Inventory adjusted successfully.');
-    }
-
-    private function applySorting(Builder $query, string $sort): void
-    {
-        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
-        $column = ltrim($sort, '-');
-
-        $query->orderBy($column, $direction);
-    }
-
-    private function applyMovementSorting(Builder $query, string $sort): void
-    {
-        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
-        $column = ltrim($sort, '-');
-
-        $query->orderBy($column, $direction);
-    }
-
-    private function paginationMeta(LengthAwarePaginator $paginator): array
-    {
-        return [
-            'current_page' => $paginator->currentPage(),
-            'last_page' => $paginator->lastPage(),
-            'per_page' => $paginator->perPage(),
-            'total' => $paginator->total(),
-        ];
     }
 }

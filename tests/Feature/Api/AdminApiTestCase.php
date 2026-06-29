@@ -14,7 +14,7 @@ abstract class AdminApiTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->adminUser = User::factory()->create();
+        $this->adminUser = User::factory()->create(['is_admin' => true]);
 
         Sanctum::actingAs($this->adminUser);
     }

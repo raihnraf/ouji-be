@@ -11,16 +11,19 @@ use App\Models\Order;
 use App\Services\OrderIngestionService;
 use App\Services\OrderProcessingService;
 use App\Support\ApiResponse;
+use App\Support\PaginationTrait;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 
 class OrderController extends Controller
 {
+    use PaginationTrait;
+
     public function index(OrderIndexRequest $request): JsonResponse
     {
         $orders = Order::query()
+            ->with('invoice')
             ->when($request->filled('search'), function (Builder $query) use ($request): void {
                 $search = $request->string('search')->value();
 
@@ -31,16 +34,16 @@ class OrderController extends Controller
                         ->orWhere('customer_name', 'like', "%{$search}%");
                 });
             })
-            ->when($request->filled('channel'), fn (Builder $query): Builder => $query->where('channel', $request->string('channel')->value()))
-            ->when($request->filled('status'), fn (Builder $query): Builder => $query->where('status', $request->string('status')->value()))
-            ->when($request->filled('ordered_from'), fn (Builder $query): Builder => $query->where('ordered_at', '>=', $request->date('ordered_from')->startOfDay()))
-            ->when($request->filled('ordered_to'), fn (Builder $query): Builder => $query->where('ordered_at', '<=', $request->date('ordered_to')->endOfDay()))
+            ->when($request->filled('channel'), fn (Builder $query): Builder => $query->forChannel($request->string('channel')->value()))
+            ->when($request->filled('status'), fn (Builder $query): Builder => $query->forStatus($request->string('status')->value()))
+            ->when($request->filled('ordered_from'), fn (Builder $query): Builder => $query->orderedFrom($request->date('ordered_from')->startOfDay()))
+            ->when($request->filled('ordered_to'), fn (Builder $query): Builder => $query->orderedTo($request->date('ordered_to')->endOfDay()))
             ->tap(fn (Builder $query) => $this->applySorting($query, $request->string('sort')->value() ?: '-ordered_at'))
             ->paginate($request->integer('per_page', 15))
             ->withQueryString();
 
         return ApiResponse::success([
-            'orders' => $orders->getCollection()->map(fn (Order $order): array => OrderResource::make($order)->resolve())->all(),
+            'orders' => OrderResource::collection($orders->getCollection()),
         ], 'Orders retrieved successfully.', meta: [
             'pagination' => $this->paginationMeta($orders),
         ]);
@@ -49,7 +52,7 @@ class OrderController extends Controller
     public function show(Order $order): JsonResponse
     {
         return ApiResponse::success([
-            'order' => OrderResource::make($order->load(['items.product']))->resolve(),
+            'order' => OrderResource::make($order->load(['invoice', 'items.product'])),
         ], 'Order retrieved successfully.');
     }
 
@@ -75,25 +78,7 @@ class OrderController extends Controller
         $order = $orderProcessingService->processWebhookEvent($result['webhook_event']->id);
 
         return ApiResponse::success([
-            'order' => OrderResource::make($order?->loadMissing('items.product'))->resolve(),
+            'order' => OrderResource::make($order?->loadMissing(['invoice', 'items.product'])),
         ], $result['duplicate'] ? 'Manual order already processed.' : 'Manual order processed successfully.', $result['duplicate'] ? 200 : 201);
-    }
-
-    private function applySorting(Builder $query, string $sort): void
-    {
-        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
-        $column = ltrim($sort, '-');
-
-        $query->orderBy($column, $direction);
-    }
-
-    private function paginationMeta(LengthAwarePaginator $paginator): array
-    {
-        return [
-            'current_page' => $paginator->currentPage(),
-            'last_page' => $paginator->lastPage(),
-            'per_page' => $paginator->perPage(),
-            'total' => $paginator->total(),
-        ];
     }
 }

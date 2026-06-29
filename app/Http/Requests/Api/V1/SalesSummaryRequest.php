@@ -8,6 +8,14 @@ use Illuminate\Validation\Rule;
 
 class SalesSummaryRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'from_date' => $this->input('from_date', $this->input('date_from')),
+            'to_date' => $this->input('to_date', $this->input('date_to')),
+        ]);
+    }
+
     public function authorize(): bool
     {
         return true;

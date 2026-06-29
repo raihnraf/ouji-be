@@ -16,7 +16,7 @@ class AuthTokenController extends Controller
     {
         $user = User::query()->where('email', $request->string('email')->value())->first();
 
-        if ($user === null || ! Hash::check($request->string('password')->value(), $user->password)) {
+        if ($user === null || ! $user->isAdmin() || ! Hash::check($request->string('password')->value(), $user->password)) {
             return ApiResponse::error('Invalid credentials.', 401, [
                 'email' => ['The provided credentials are incorrect.'],
             ]);
@@ -31,6 +31,7 @@ class AuthTokenController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'is_admin' => $user->isAdmin(),
             ],
         ], 'Admin token issued successfully.');
     }

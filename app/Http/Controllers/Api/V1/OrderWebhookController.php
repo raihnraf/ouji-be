@@ -11,6 +11,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class OrderWebhookController extends Controller
 {
@@ -28,6 +29,16 @@ class OrderWebhookController extends Controller
             $payload,
             $request->header('X-Webhook-Signature') ?: $request->header('X-Hub-Signature-256'),
         )) {
+            try {
+                $orderIngestionService->recordRejected($channelName, $payload, 'invalid_signature');
+            } catch (Throwable $exception) {
+                Log::warning('Failed to persist rejected webhook event.', [
+                    'channel' => $channelName->value,
+                    'reason' => 'invalid_signature',
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
+
             Log::warning('Rejected webhook due to invalid signature.', [
                 'channel' => $channelName->value,
                 'event_type' => $payload['event_type'] ?? null,

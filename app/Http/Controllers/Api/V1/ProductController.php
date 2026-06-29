@@ -8,15 +8,18 @@ use App\Http\Requests\Api\V1\StoreProductRequest;
 use App\Http\Requests\Api\V1\UpdateProductRequest;
 use App\Http\Resources\Api\V1\ProductResource;
 use App\Models\Product;
+use App\Services\ProductService;
 use App\Services\ReportCacheService;
 use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use App\Support\PaginationTrait;
 
 class ProductController extends Controller
 {
+    use PaginationTrait;
     public function index(ProductIndexRequest $request): JsonResponse
     {
         $products = Product::query()
@@ -37,36 +40,25 @@ class ProductController extends Controller
             ->withQueryString();
 
         return ApiResponse::success([
-            'products' => $products->getCollection()->map(fn (Product $product): array => ProductResource::make($product)->resolve())->all(),
+            'products' => ProductResource::collection($products->getCollection()),
         ], 'Products retrieved successfully.', meta: [
             'pagination' => $this->paginationMeta($products),
         ]);
     }
 
-    public function store(StoreProductRequest $request, ReportCacheService $reportCacheService): JsonResponse
+    public function store(StoreProductRequest $request, ProductService $productService): JsonResponse
     {
-        $product = DB::transaction(function () use ($request): Product {
-            $product = Product::query()->create($request->validated());
-            $product->inventory()->create([
-                'available_stock' => 0,
-                'reserved_stock' => 0,
-                'safety_stock' => 0,
-            ]);
-
-            return $product->load('inventory');
-        });
-
-        $reportCacheService->invalidate();
+        $product = $productService->create($request->validated());
 
         return ApiResponse::success([
-            'product' => ProductResource::make($product)->resolve(),
+            'product' => ProductResource::make($product),
         ], 'Product created successfully.', 201);
     }
 
     public function show(Product $product): JsonResponse
     {
         return ApiResponse::success([
-            'product' => ProductResource::make($product->load('inventory'))->resolve(),
+            'product' => ProductResource::make($product->load('inventory')),
         ], 'Product retrieved successfully.');
     }
 
@@ -77,7 +69,7 @@ class ProductController extends Controller
         $reportCacheService->invalidate();
 
         return ApiResponse::success([
-            'product' => ProductResource::make($product->fresh()->load('inventory'))->resolve(),
+            'product' => ProductResource::make($product->fresh()->load('inventory')),
         ], 'Product updated successfully.');
     }
 
@@ -103,23 +95,5 @@ class ProductController extends Controller
         $reportCacheService->invalidate();
 
         return ApiResponse::success([], 'Product deleted successfully.');
-    }
-
-    private function applySorting(Builder $query, string $sort): void
-    {
-        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
-        $column = ltrim($sort, '-');
-
-        $query->orderBy($column, $direction);
-    }
-
-    private function paginationMeta(LengthAwarePaginator $paginator): array
-    {
-        return [
-            'current_page' => $paginator->currentPage(),
-            'last_page' => $paginator->lastPage(),
-            'per_page' => $paginator->perPage(),
-            'total' => $paginator->total(),
-        ];
     }
 }

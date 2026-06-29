@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AdminAuthenticationTest extends TestCase
@@ -27,10 +28,11 @@ class AdminAuthenticationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.token_type', 'Bearer')
             ->assertJsonPath('data.user.id', $user->id)
+            ->assertJsonPath('data.user.is_admin', true)
             ->assertJsonStructure([
                 'success',
                 'message',
-                'data' => ['token', 'token_type', 'user' => ['id', 'name', 'email']],
+                'data' => ['token', 'token_type', 'user' => ['id', 'name', 'email', 'is_admin']],
             ]);
 
         $this->assertDatabaseHas('personal_access_tokens', [
@@ -52,9 +54,42 @@ class AdminAuthenticationTest extends TestCase
             ]);
     }
 
+    public function test_non_admin_user_cannot_issue_admin_token(): void
+    {
+        User::factory()->nonAdmin()->create([
+            'email' => 'staff@example.com',
+            'password' => 'password',
+        ]);
+
+        $this->postJson('/api/v1/admin/login', [
+            'email' => 'staff@example.com',
+            'password' => 'password',
+            'device_name' => 'staff-device',
+        ])
+            ->assertUnauthorized()
+            ->assertJson([
+                'success' => false,
+                'message' => 'Invalid credentials.',
+            ]);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_authenticated_non_admin_user_cannot_access_admin_routes(): void
+    {
+        Sanctum::actingAs(User::factory()->nonAdmin()->create());
+
+        $this->getJson('/api/v1/products')
+            ->assertForbidden()
+            ->assertJson([
+                'success' => false,
+                'message' => 'Forbidden.',
+            ]);
+    }
+
     public function test_admin_can_revoke_current_token(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['is_admin' => true]);
         $plainTextToken = $user->createToken('cli-demo')->plainTextToken;
 
         $response = $this->withHeader('Authorization', 'Bearer '.$plainTextToken)

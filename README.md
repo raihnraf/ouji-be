@@ -134,6 +134,7 @@ docker compose exec app php artisan queue:work redis --tries=1 --timeout=0
 - Seed default admin email: `admin@oujilogix.test`
 - Seed default admin password: `password`
 - Semua endpoint admin di bawah `/api/v1/*` sekarang memerlukan bearer token, kecuali `POST /api/v1/admin/login` dan endpoint webhook.
+- Token admin hanya diterbitkan untuk user dengan flag `is_admin = true`.
 
 Issue token:
 
@@ -188,6 +189,16 @@ Error response:
 }
 ```
 
+List endpoint conventions:
+
+- Paginated admin list endpoints memakai domain key di dalam `data`, misalnya `data.orders`, `data.webhook_events`, atau `data.sync_logs`.
+- Jika endpoint dipaginasi, metadata resmi ada di `meta.pagination` dengan field `current_page`, `last_page`, `per_page`, dan `total`.
+- Detail endpoint memakai singular domain key seperti `data.order`, `data.webhook_event`, atau `data.sync_log`.
+- Response order dapat menyertakan object `invoice` ketika relasinya diload, sehingga admin UI tidak perlu generate nomor invoice sendiri.
+- Date filter alias yang saat ini diterima untuk membantu integrasi FE:
+  - Orders: `ordered_from` / `ordered_to` dan alias `date_from` / `date_to`
+  - Sales summary: `from_date` / `to_date` dan alias `date_from` / `date_to`
+
 ## Current Endpoints
 
 - `GET /api/health`
@@ -213,6 +224,10 @@ Error response:
 - `POST /api/v1/orders/manual`
 - `GET /api/v1/orders`
 - `GET /api/v1/orders/{order}`
+- `GET /api/v1/webhook-events`
+- `GET /api/v1/webhook-events/{webhookEvent}`
+- `GET /api/v1/sync-logs`
+- `GET /api/v1/sync-logs/{syncLog}`
 - `POST /api/v1/webhooks/{channel}/orders`
 - `GET /api/v1/products/{product}/batches`
 - `POST /api/v1/products/{product}/batches`
@@ -220,10 +235,116 @@ Error response:
 - `PATCH /api/v1/products/{product}/batches/{batch}`
 - `GET /api/v1/orders/{order}/traceability`
 - `GET /api/v1/reports/sales-summary`
+- `GET /api/v1/reports/sales-summary/export`
 - `GET /api/v1/reports/inventory-summary`
+- `GET /api/v1/reports/inventory-summary/export`
 - `GET /api/v1/reports/low-stock`
+- `GET /api/v1/reports/low-stock/export`
 - `GET /api/v1/reports/near-expiry`
+- `GET /api/v1/reports/near-expiry/export`
 - `GET /api/v1/user` dengan `auth:sanctum`
+
+## Observability Endpoints
+
+Admin observability endpoints berikut sekarang tersedia untuk monitoring webhook dan histori sinkronisasi marketplace:
+
+- `GET /api/v1/webhook-events`
+  - Query params: `channel`, `processing_status`, `received_from`, `received_to`, `search`, `sort`, `per_page`
+  - `sort` yang didukung: `received_at`, `-received_at`, `processed_at`, `-processed_at`, `created_at`, `-created_at`
+  - List response hanya mengirim `payload_preview`, bukan raw payload penuh
+- `GET /api/v1/webhook-events/{webhookEvent}`
+  - Detail response mengirim payload webhook yang sudah disanitasi, misalnya field top-level `signature` tidak ikut diekspos
+- `GET /api/v1/sync-logs`
+  - Query params: `product_id`, `channel`, `response_status`, `synced_from`, `synced_to`, `sort`, `per_page`
+  - `sort` yang didukung: `synced_at`, `-synced_at`, `created_at`, `-created_at`, `requested_stock`, `-requested_stock`
+- `GET /api/v1/sync-logs/{syncLog}`
+  - Detail response sudah menyertakan `product_name` dan `sku`
+
+Contoh response `GET /api/v1/webhook-events`:
+
+```json
+{
+  "success": true,
+  "message": "Webhook events retrieved successfully.",
+  "data": {
+    "webhook_events": [
+      {
+        "id": 10,
+        "channel": "shopee",
+        "event_type": "order.created",
+        "external_event_id": "evt-1001",
+        "processing_status": "processed",
+        "received_at": "2026-06-25T15:00:00+00:00",
+        "processed_at": "2026-06-25T15:01:10+00:00",
+        "payload_checksum": "...",
+        "order_id": 42,
+        "payload_preview": {
+          "external_order_id": "ord-1001",
+          "customer_name": "Webhook Buyer",
+          "total_amount": 15000,
+          "item_count": 1,
+          "sku_preview": ["OUJI-ORDER-001"]
+        }
+      }
+    ]
+  },
+  "meta": {
+    "pagination": {
+      "current_page": 1,
+      "last_page": 1,
+      "per_page": 15,
+      "total": 1
+    }
+  }
+}
+```
+
+Contoh response `GET /api/v1/sync-logs`:
+
+```json
+{
+  "success": true,
+  "message": "Sync logs retrieved successfully.",
+  "data": {
+    "sync_logs": [
+      {
+        "id": 7,
+        "product_id": 1,
+        "product_name": "Alpha Detergent",
+        "sku": "OUJI-ORDER-001",
+        "channel_name": "shopee",
+        "requested_stock": 17,
+        "response_status": "success",
+        "response_message": "Stock synced to shopee successfully.",
+        "synced_at": "2026-06-25T15:02:00+00:00"
+      }
+    ]
+  },
+  "meta": {
+    "pagination": {
+      "current_page": 1,
+      "last_page": 1,
+      "per_page": 15,
+      "total": 1
+    }
+  }
+}
+```
+
+## Report Export Endpoints
+
+Endpoint export report tersedia dalam format CSV dan memakai filter yang sama dengan endpoint JSON terkait:
+
+- `GET /api/v1/reports/sales-summary/export`
+  - Query params: `from_date`, `to_date`, alias `date_from`, `date_to`, `channel`, `sort`
+- `GET /api/v1/reports/inventory-summary/export`
+  - Query params: `search`, `status`, `sort`
+- `GET /api/v1/reports/low-stock/export`
+  - Query params: `threshold`, `sort`
+- `GET /api/v1/reports/near-expiry/export`
+  - Query params: `days`, `sort`
+
+Semua endpoint export mengembalikan `text/csv` dengan `Content-Disposition: attachment` agar FE atau admin tools bisa mengunduh hasil tabel aktif tanpa adapter tambahan.
 
 ## Notes
 

@@ -6,7 +6,6 @@ use App\Enums\ChannelName;
 use App\Enums\InventoryMovementType;
 use App\Exceptions\InsufficientStockException;
 use App\Models\Inventory;
-use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\WebhookEvent;
@@ -22,7 +21,9 @@ class OrderProcessingService
         private readonly BatchAllocationService $batchAllocationService,
         private readonly MarketplaceSyncService $marketplaceSyncService,
         private readonly OrderPayloadParser $orderPayloadParser,
+        private readonly OrderInvoiceService $orderInvoiceService,
         private readonly ReportCacheService $reportCacheService,
+        private readonly InventoryMovementService $inventoryMovementService,
     ) {}
 
     public function processWebhookEvent(int $webhookEventId): ?Order
@@ -77,12 +78,14 @@ class OrderProcessingService
                 ->first();
 
             if ($existingOrder !== null) {
+                $this->orderInvoiceService->issueForProcessedOrder($existingOrder);
+
                 $webhookEvent->forceFill([
                     'processing_status' => 'processed',
                     'processed_at' => now(),
                 ])->save();
 
-                return $existingOrder;
+                return $existingOrder->load('invoice');
             }
 
             $inventories = Inventory::query()
@@ -139,19 +142,21 @@ class OrderProcessingService
                     'last_adjusted_at' => now(),
                 ])->save();
 
-                InventoryMovement::query()->create([
-                    'product_id' => $product->id,
-                    'reference_type' => 'order',
-                    'reference_id' => $order->id,
-                    'movement_type' => InventoryMovementType::OrderDeduction->value,
-                    'qty' => -1 * (int) $item['qty'],
-                    'before_stock' => $beforeStock,
-                    'after_stock' => $afterStock,
-                    'notes' => 'Stock deducted from marketplace order processing.',
-                ]);
+                $this->inventoryMovementService->log(
+                    productId: $product->id,
+                    referenceType: 'order',
+                    referenceId: $order->id,
+                    movementType: InventoryMovementType::OrderDeduction,
+                    qty: -1 * (int) $item['qty'],
+                    beforeStock: $beforeStock,
+                    afterStock: $afterStock,
+                    notes: 'Stock deducted from marketplace order processing.'
+                );
 
                 $affectedProducts->push($product->id);
             }
+
+            $this->orderInvoiceService->issueForProcessedOrder($order);
 
             $webhookEvent->forceFill([
                 'processing_status' => 'processed',
@@ -166,7 +171,7 @@ class OrderProcessingService
 
             $this->reportCacheService->invalidate();
 
-            return $order->load('items.batchAllocations.batch');
+            return $order->load(['invoice', 'items.batchAllocations.batch']);
         });
     }
 
@@ -206,9 +211,17 @@ class OrderProcessingService
         $channel = ChannelName::from($webhookEvent->channel);
         $parsedOrder = $this->orderPayloadParser->parse($channel, $webhookEvent->payload);
 
-        return Order::query()
+        $order = Order::query()
             ->where('channel', $channel->value)
             ->where('external_order_id', $parsedOrder['external_order_id'])
             ->first();
+
+        if ($order === null) {
+            return null;
+        }
+
+        $this->orderInvoiceService->issueForProcessedOrder($order);
+
+        return $order->load('invoice');
     }
 }

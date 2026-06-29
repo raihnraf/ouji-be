@@ -21,6 +21,7 @@ class OrderResource extends JsonResource
             'status' => $this->status,
             'ordered_at' => $this->ordered_at?->toIso8601String(),
             'processed_at' => $this->processed_at?->toIso8601String(),
+            'invoice' => $this->whenLoaded('invoice', fn (): array => InvoiceResource::make($this->invoice)->resolve()),
             'items' => $this->whenLoaded('items', fn (): array => OrderItemResource::collection($this->items)->resolve()),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

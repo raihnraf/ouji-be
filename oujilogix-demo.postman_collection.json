@@ -23,6 +23,14 @@
             "value": "1"
         },
         {
+            "key": "webhookEventId",
+            "value": "1"
+        },
+        {
+            "key": "syncLogId",
+            "value": "1"
+        },
+        {
             "key": "channel",
             "value": "shopee"
         },
@@ -175,6 +183,58 @@
                     }
                 ],
                 "url": "{{baseUrl}}/orders/{{orderId}}"
+            }
+        },
+        {
+            "name": "List Webhook Events",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/webhook-events"
+            }
+        },
+        {
+            "name": "Get Webhook Event Detail",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/webhook-events/{{webhookEventId}}"
+            }
+        },
+        {
+            "name": "List Sync Logs",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/sync-logs"
+            }
+        },
+        {
+            "name": "Get Sync Log Detail",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/sync-logs/{{syncLogId}}"
             }
         },
         {
@@ -395,6 +455,58 @@
                     }
                 ],
                 "url": "{{baseUrl}}/reports/inventory-summary"
+            }
+        },
+        {
+            "name": "Export Sales Summary Report",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/reports/sales-summary/export"
+            }
+        },
+        {
+            "name": "Export Inventory Summary Report",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/reports/inventory-summary/export"
+            }
+        },
+        {
+            "name": "Export Low Stock Report",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/reports/low-stock/export"
+            }
+        },
+        {
+            "name": "Export Near Expiry Report",
+            "request": {
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Authorization",
+                        "value": "Bearer {{token}}"
+                    }
+                ],
+                "url": "{{baseUrl}}/reports/near-expiry/export"
             }
         }
     ]

@@ -8,6 +8,14 @@ use Illuminate\Validation\Rule;
 
 class OrderIndexRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'ordered_from' => $this->input('ordered_from', $this->input('date_from')),
+            'ordered_to' => $this->input('ordered_to', $this->input('date_to')),
+        ]);
+    }
+
     public function authorize(): bool
     {
         return true;

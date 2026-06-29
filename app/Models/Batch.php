@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\BatchStatus;
 use Database\Factories\BatchFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +33,26 @@ class Batch extends Model
     public function allocations(): HasMany
     {
         return $this->hasMany(BatchAllocation::class);
+    }
+
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('status', BatchStatus::Active);
+    }
+
+    public function scopeNotExpired(Builder $query): void
+    {
+        $query->whereDate('expiry_date', '>=', today());
+    }
+
+    public function scopeExpired(Builder $query): void
+    {
+        $query->whereDate('expiry_date', '<', today());
+    }
+
+    public function scopeHasAvailableQty(Builder $query): void
+    {
+        $query->where('available_qty', '>', 0);
     }
 
     protected function casts(): array

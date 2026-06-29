@@ -98,7 +98,11 @@ class OrderWebhookTest extends TestCase
                 'message' => 'Invalid webhook signature.',
             ]);
 
-        $this->assertDatabaseCount('webhook_events', 0);
+        $this->assertDatabaseCount('webhook_events', 1);
+        $this->assertDatabaseHas('webhook_events', [
+            'channel' => ChannelName::Shopee->value,
+            'processing_status' => 'rejected',
+        ]);
         Log::shouldHaveReceived('warning')->once();
     }
 
@@ -151,6 +155,11 @@ class OrderWebhookTest extends TestCase
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
             'status' => 'processed',
+        ]);
+        $this->assertDatabaseHas('invoices', [
+            'order_id' => $order->id,
+            'status' => 'paid',
+            'total_amount' => '45000.00',
         ]);
         $this->assertDatabaseHas('order_items', [
             'order_id' => $order->id,
@@ -209,6 +218,7 @@ class OrderWebhookTest extends TestCase
         app(OrderProcessingService::class)->processWebhookEvent($webhookEvent->id);
 
         $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('invoices', 1);
         $this->assertDatabaseHas('inventories', [
             'product_id' => $product->id,
             'available_stock' => 18,
@@ -266,6 +276,11 @@ class OrderWebhookTest extends TestCase
                 'success' => false,
                 'message' => 'Validation failed.',
             ]);
+
+        $this->assertDatabaseHas('webhook_events', [
+            'channel' => ChannelName::Tiktok->value,
+            'processing_status' => 'rejected',
+        ]);
     }
 
     public function test_webhook_rate_limit_uses_consistent_error_shape(): void

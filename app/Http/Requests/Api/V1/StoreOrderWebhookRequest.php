@@ -3,7 +3,10 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\ChannelName;
+use App\Services\OrderIngestionService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 class StoreOrderWebhookRequest extends FormRequest
@@ -36,5 +39,23 @@ class StoreOrderWebhookRequest extends FormRequest
         $this->merge([
             'channel' => $this->route('channel'),
         ]);
+    }
+
+    protected function failedValidation(Validator $validator): void
+    {
+        $channel = ChannelName::tryFrom((string) $this->route('channel'));
+
+        if ($channel !== null) {
+            try {
+                app(OrderIngestionService::class)->recordRejected($channel, $this->all(), 'invalid_payload');
+            } catch (\Throwable $exception) {
+                Log::warning('Failed to persist invalid webhook payload.', [
+                    'channel' => $channel->value,
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        parent::failedValidation($validator);
     }
 }

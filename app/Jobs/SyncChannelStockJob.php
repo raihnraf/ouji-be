@@ -16,7 +16,9 @@ class SyncChannelStockJob implements ShouldQueue
         public readonly int $channelStockId,
         public readonly int $targetStock,
         public readonly bool $simulateFailure = false,
-    ) {}
+    ) {
+        $this->onQueue('sync');
+    }
 
     public function handle(MarketplaceSyncService $marketplaceSyncService): void
     {

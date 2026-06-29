@@ -18,6 +18,7 @@ class BatchService
     public function __construct(
         private readonly MarketplaceSyncService $marketplaceSyncService,
         private readonly ReportCacheService $reportCacheService,
+        private readonly InventoryMovementService $inventoryMovementService,
     ) {}
 
     public function create(Product $product, array $attributes): Batch
@@ -88,7 +89,7 @@ class BatchService
         $beforeStock = (int) $inventory->available_stock;
         $afterStock = (int) Batch::query()
             ->where('product_id', $product->id)
-            ->whereDate('expiry_date', '>=', today())
+            ->notExpired()
             ->sum('available_qty');
 
         $inventory->forceFill([
@@ -97,17 +98,17 @@ class BatchService
         ])->save();
 
         if ($beforeStock !== $afterStock) {
-            InventoryMovement::query()->create([
-                'product_id' => $product->id,
-                'batch_id' => $referenceBatch->id,
-                'reference_type' => 'batch',
-                'reference_id' => $referenceBatch->id,
-                'movement_type' => InventoryMovementType::BatchSync->value,
-                'qty' => $afterStock - $beforeStock,
-                'before_stock' => $beforeStock,
-                'after_stock' => $afterStock,
-                'notes' => 'Inventory synchronized from batch stock totals.',
-            ]);
+            $this->inventoryMovementService->log(
+                productId: $product->id,
+                referenceType: 'batch',
+                referenceId: $referenceBatch->id,
+                movementType: InventoryMovementType::BatchSync,
+                qty: $afterStock - $beforeStock,
+                beforeStock: $beforeStock,
+                afterStock: $afterStock,
+                notes: 'Inventory synchronized from batch stock totals.',
+                batchId: $referenceBatch->id
+            );
         }
 
         $this->marketplaceSyncService->dispatchProductSync($product->fresh(['inventory', 'channelStocks']));
@@ -117,19 +118,19 @@ class BatchService
     {
         Batch::query()
             ->where('product_id', $productId)
-            ->whereDate('expiry_date', '<', today())
+            ->expired()
             ->update(['status' => BatchStatus::Expired->value]);
 
         Batch::query()
             ->where('product_id', $productId)
-            ->whereDate('expiry_date', '>=', today())
+            ->notExpired()
             ->where('available_qty', 0)
             ->update(['status' => BatchStatus::Depleted->value]);
 
         Batch::query()
             ->where('product_id', $productId)
-            ->whereDate('expiry_date', '>=', today())
-            ->where('available_qty', '>', 0)
+            ->notExpired()
+            ->hasAvailableQty()
             ->update(['status' => BatchStatus::Active->value]);
     }
 

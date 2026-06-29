@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\InventoryMovementType;
+use App\Exceptions\InsufficientStockException;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use App\Models\Product;
@@ -14,6 +15,7 @@ class InventoryService
     public function __construct(
         private readonly MarketplaceSyncService $marketplaceSyncService,
         private readonly ReportCacheService $reportCacheService,
+        private readonly InventoryMovementService $inventoryMovementService,
     ) {}
 
     public function restock(Product $product, int $quantity, ?string $notes = null): array
@@ -46,16 +48,16 @@ class InventoryService
                 'last_adjusted_at' => now(),
             ])->save();
 
-            $movement = InventoryMovement::query()->create([
-                'product_id' => $product->id,
-                'reference_type' => 'inventory',
-                'reference_id' => $inventory->id,
-                'movement_type' => InventoryMovementType::Adjustment->value,
-                'qty' => $availableStock - $beforeStock,
-                'before_stock' => $beforeStock,
-                'after_stock' => $availableStock,
-                'notes' => $notes,
-            ]);
+            $movement = $this->inventoryMovementService->log(
+                productId: $product->id,
+                referenceType: 'inventory',
+                referenceId: $inventory->id,
+                movementType: InventoryMovementType::Adjustment,
+                qty: $availableStock - $beforeStock,
+                beforeStock: $beforeStock,
+                afterStock: $availableStock,
+                notes: $notes
+            );
 
             $this->marketplaceSyncService->dispatchProductSync($product->fresh(['inventory', 'channelStocks']));
 
@@ -68,6 +70,69 @@ class InventoryService
         $this->reportCacheService->invalidate();
 
         return $result;
+    }
+
+    public function reserve(Product $product, int $quantity): Inventory
+    {
+        $this->ensureProductHasNoBatches($product);
+
+        $inventory = DB::transaction(function () use ($product, $quantity): Inventory {
+            $inventory = Inventory::query()
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((int) $inventory->available_stock < $quantity) {
+                throw new InsufficientStockException($product->sku, $quantity, (int) $inventory->available_stock);
+            }
+
+            $inventory->forceFill([
+                'available_stock' => (int) $inventory->available_stock - $quantity,
+                'reserved_stock' => (int) $inventory->reserved_stock + $quantity,
+                'last_adjusted_at' => now(),
+            ])->save();
+
+            $this->marketplaceSyncService->dispatchProductSync($product->fresh(['inventory', 'channelStocks']));
+
+            return $inventory;
+        });
+
+        $this->reportCacheService->invalidate();
+
+        return $inventory->refresh();
+    }
+
+    public function release(Product $product, int $quantity, bool $consume = false): Inventory
+    {
+        $inventory = DB::transaction(function () use ($product, $quantity, $consume): Inventory {
+            $inventory = Inventory::query()
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $releaseQty = min($quantity, (int) $inventory->reserved_stock);
+
+            $update = [
+                'reserved_stock' => (int) $inventory->reserved_stock - $releaseQty,
+                'last_adjusted_at' => now(),
+            ];
+
+            if (! $consume) {
+                $update['available_stock'] = (int) $inventory->available_stock + $releaseQty;
+            }
+
+            $inventory->forceFill($update)->save();
+
+            if (! $consume) {
+                $this->marketplaceSyncService->dispatchProductSync($product->fresh(['inventory', 'channelStocks']));
+            }
+
+            return $inventory;
+        });
+
+        $this->reportCacheService->invalidate();
+
+        return $inventory->refresh();
     }
 
     private function mutate(Product $product, InventoryMovementType $type, int $quantity, ?string $notes = null): array
@@ -86,16 +151,16 @@ class InventoryService
                 'last_adjusted_at' => now(),
             ])->save();
 
-            $movement = InventoryMovement::query()->create([
-                'product_id' => $product->id,
-                'reference_type' => 'inventory',
-                'reference_id' => $inventory->id,
-                'movement_type' => $type->value,
-                'qty' => $quantity,
-                'before_stock' => $beforeStock,
-                'after_stock' => $afterStock,
-                'notes' => $notes,
-            ]);
+            $movement = $this->inventoryMovementService->log(
+                productId: $product->id,
+                referenceType: 'inventory',
+                referenceId: $inventory->id,
+                movementType: $type,
+                qty: $quantity,
+                beforeStock: $beforeStock,
+                afterStock: $afterStock,
+                notes: $notes
+            );
 
             $this->marketplaceSyncService->dispatchProductSync($product->fresh(['inventory', 'channelStocks']));
 

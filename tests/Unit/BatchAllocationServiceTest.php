@@ -80,5 +80,25 @@ class BatchAllocationServiceTest extends TestCase
         $this->assertSame(2, $allocations[0]->allocated_qty);
         $this->assertSame($secondBatch->id, $allocations[1]->batch_id);
         $this->assertSame(1, $allocations[1]->allocated_qty);
+        $this->assertDatabaseHas('inventory_movements', [
+            'product_id' => $product->id,
+            'batch_id' => $firstBatch->id,
+            'reference_type' => 'order_item',
+            'reference_id' => $orderItem->id,
+            'movement_type' => 'order_deduction',
+            'qty' => -2,
+            'before_stock' => 2,
+            'after_stock' => 0,
+        ]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'product_id' => $product->id,
+            'batch_id' => $secondBatch->id,
+            'reference_type' => 'order_item',
+            'reference_id' => $orderItem->id,
+            'movement_type' => 'order_deduction',
+            'qty' => -1,
+            'before_stock' => 5,
+            'after_stock' => 4,
+        ]);
     }
 }

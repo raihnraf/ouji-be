@@ -20,7 +20,7 @@ class ChannelStockController extends Controller
         $channelStocks = $product->channelStocks()->orderBy('channel_name')->get();
 
         return ApiResponse::success([
-            'channel_stocks' => ChannelStockResource::collection($channelStocks)->resolve(),
+            'channel_stocks' => ChannelStockResource::collection($channelStocks),
         ], 'Channel stocks retrieved successfully.');
     }
 
@@ -32,14 +32,14 @@ class ChannelStockController extends Controller
         ]);
 
         return ApiResponse::success([
-            'channel_stock' => ChannelStockResource::make($channelStock)->resolve(),
+            'channel_stock' => ChannelStockResource::make($channelStock),
         ], 'Channel stock created successfully.', 201);
     }
 
     public function show(Product $product, ChannelStock $channelStock): JsonResponse
     {
         return ApiResponse::success([
-            'channel_stock' => ChannelStockResource::make($channelStock)->resolve(),
+            'channel_stock' => ChannelStockResource::make($channelStock),
         ], 'Channel stock retrieved successfully.');
     }
 
@@ -48,7 +48,7 @@ class ChannelStockController extends Controller
         $channelStock->fill($request->validated())->save();
 
         return ApiResponse::success([
-            'channel_stock' => ChannelStockResource::make($channelStock->fresh())->resolve(),
+            'channel_stock' => ChannelStockResource::make($channelStock->fresh()),
         ], 'Channel stock updated successfully.');
     }
 

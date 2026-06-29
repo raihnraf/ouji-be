@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\BatchStatus;
+use App\Enums\InventoryMovementType;
 use App\Exceptions\InsufficientStockException;
 use App\Models\Batch;
 use App\Models\OrderItem;
@@ -11,14 +12,18 @@ use Illuminate\Support\Collection;
 
 class BatchAllocationService
 {
+    public function __construct(
+        private readonly InventoryMovementService $inventoryMovementService,
+    ) {}
+
     public function allocate(Product $product, OrderItem $orderItem, int $quantity): Collection
     {
         $this->markExpiredBatches($product->id);
 
         $candidateBatches = Batch::query()
             ->where('product_id', $product->id)
-            ->whereDate('expiry_date', '>=', today())
-            ->where('available_qty', '>', 0)
+            ->notExpired()
+            ->hasAvailableQty()
             ->lockForUpdate()
             ->orderBy('expiry_date')
             ->orderBy('production_date')
@@ -49,17 +54,34 @@ class BatchAllocationService
                 continue;
             }
 
+            $beforeBatchStock = (int) $batch->available_qty;
+            $afterBatchStock = $beforeBatchStock - $allocatedQty;
+
             $batch->forceFill([
-                'available_qty' => (int) $batch->available_qty - $allocatedQty,
-                'status' => ((int) $batch->available_qty - $allocatedQty) > 0
+                'available_qty' => $afterBatchStock,
+                'status' => $afterBatchStock > 0
                     ? BatchStatus::Active->value
                     : BatchStatus::Depleted->value,
             ])->save();
 
-            $allocations->push($orderItem->batchAllocations()->create([
+            $allocation = $orderItem->batchAllocations()->create([
                 'batch_id' => $batch->id,
                 'allocated_qty' => $allocatedQty,
-            ]));
+            ]);
+
+            $this->inventoryMovementService->log(
+                productId: $product->id,
+                referenceType: 'order_item',
+                referenceId: $orderItem->id,
+                movementType: InventoryMovementType::OrderDeduction,
+                qty: -1 * $allocatedQty,
+                beforeStock: $beforeBatchStock,
+                afterStock: $afterBatchStock,
+                notes: 'Batch stock allocated during order processing.',
+                batchId: $batch->id,
+            );
+
+            $allocations->push($allocation);
 
             $remaining -= $allocatedQty;
         }
@@ -71,7 +93,7 @@ class BatchAllocationService
     {
         Batch::query()
             ->where('product_id', $productId)
-            ->whereDate('expiry_date', '<', today())
+            ->expired()
             ->where('status', '!=', BatchStatus::Expired->value)
             ->update(['status' => BatchStatus::Expired->value]);
     }
